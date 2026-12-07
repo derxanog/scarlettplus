@@ -1,14 +1,14 @@
-# 🌟 Scarlett Plus
-
 <div align="center">
 
-**Utilitário nativo em C++20 / Win32 para otimização de desempenho no Windows**
+# Scarlett Plus
 
-*Libere recursos do seu computador e dedique o máximo de capacidade possível à execução de programas e scripts — com possibilidade de restauração completa das configurações originais do sistema.*
+**Native C++20 / Win32 utility for performance optimization on Windows**
+
+*Releases local resources so that programs and scripts can use the largest possible share of the machine, with full restoration of the original system settings available at any time.*
 
 <br>
 
-![Platform](https://img.shields.io/badge/Platform-Windows%2010%2F11%20x64-0078D6?style=for-the-badge&logo=windows&logoColor=white)
+![Platform](https://img.shields.io/badge/Platform-Windows%2010%2F11%20x64-0078D6?style=for-the-badge)
 ![Language](https://img.shields.io/badge/Language-C%2B%2B20%20Win32-00599C?style=for-the-badge&logo=cplusplus&logoColor=white)
 ![Open Source](https://img.shields.io/badge/Open%20Source-Yes-success?style=for-the-badge&logo=opensourceinitiative&logoColor=white)
 ![Version](https://img.shields.io/badge/Version-0.1.4-orange?style=for-the-badge)
@@ -17,92 +17,97 @@
 
 ---
 
-## 📖 Índice
+## Table of Contents
 
-- [✨ O que ele faz](#-o-que-ele-faz)
-- [📁 Estrutura do Projeto](#-estrutura-do-projeto)
-- [🔨 Como Compilar](#-como-compilar)
-- [🛡️ Whitelist de Processos](#️-whitelist-de-processos)
-- [⚠️ Segurança e Avisos](#️-segurança-e-avisos)
-- [📊 Status do Projeto](#-status-do-projeto)
-- [💚 Código Aberto](#-código-aberto)
-
----
-
-## ✨ O que ele faz
-
-### ⚡ Máximo Desempenho
-- 🧹 Encerra processos da sessão do usuário e aplicativos em segundo plano que consomem **RAM, CPU e VRAM**, preservando processos considerados críticos.
-- 🪟 Fecha o `explorer.exe` de forma controlada.
-- ⏸️ Pausa temporariamente serviços não essenciais do Windows, caso estejam em execução.
-- 🔋 Ativa o plano de energia **Desempenho Máximo** (*Ultimate Performance*), com alternativa para *High Performance*.
-- 🎬 Desativa temporariamente animações de janela.
-- 🧠 Realiza operações de gerenciamento e liberação de memória.
-
-### 🔄 Reverter Desempenho
-- 🔋 Restaura o plano de energia original.
-- 🎬 Reativa as animações do Windows.
-- ▶️ Religa os serviços que foram pausados.
-- 🪟 Reinicia o `explorer.exe`.
-- 📂 Permite reabrir aplicativos do usuário, conforme as configurações disponíveis.
-
-### 🚀 Iniciar Scarlett
-- 📜 Executa o script configurado, com suporte ao `series-s.cmd`.
-- ⚡ Possui opção de **Boost automático** antes da inicialização.
-- 🔝 Permite definir **prioridade alta** para o processo.
-- 🔌 Desativa o **Power Throttling** quando configurado.
-
-### 📈 Aba Monitor
-- 🖥️ Monitoramento de **CPU, RAM, disco e rede**.
-- 🎮 Monitoramento de **GPU e VRAM**.
-- 📋 Lista de processos abertos agrupados por executável.
-- 🔍 Visualização individual de **PIDs** e consumo de memória.
-
-### 🎨 Interface Leve e Configurável
-- 🪟 Interface desenvolvida em **Win32/GDI**.
-- 📡 Telemetria em tempo real.
-- 💾 Configurações persistidas no arquivo `scarlett-plus.ini`.
-- 📝 Seleção personalizada do script que será executado.
+- [Overview](#overview)
+- [Project Structure](#project-structure)
+- [Building](#building)
+- [Process Whitelist](#process-whitelist)
+- [Security and Warnings](#security-and-warnings)
+- [Project Status](#project-status)
+- [Open Source](#open-source)
 
 ---
 
-## 📁 Estrutura do Projeto
+## Overview
+
+### Maximum Performance Mode
+
+- Terminates processes of the current user session and background applications that consume RAM, CPU and VRAM, while preserving processes classified as critical.
+- Closes `explorer.exe` in a controlled manner.
+- Temporarily pauses non-essential Windows services, provided they are running.
+- Activates the **Ultimate Performance** power plan, with **High Performance** as an alternative.
+- Temporarily disables window animations.
+- Performs memory management and release operations.
+
+### Revert Performance Mode
+
+- Restores the original power plan.
+- Re-enables Windows animations.
+- Resumes the services that were paused.
+- Restarts `explorer.exe`.
+- Allows reopening user applications, according to the stored configuration.
+
+### Start Scarlett
+
+- Runs the configured script, with support for `series-s.cmd`.
+- Offers an optional **automatic boost** before the script is started.
+- Allows assigning **high priority** to the process.
+- Disables **Power Throttling** when this option is enabled.
+
+### Monitor Tab
+
+- Monitors **CPU, RAM, disk and network** usage.
+- Monitors **GPU and VRAM** usage.
+- Lists open processes grouped by executable.
+- Displays individual **PIDs** and their memory consumption.
+
+### Interface
+
+- Graphical interface built with **Win32/GDI**.
+- Real-time telemetry.
+- Settings persisted in the `scarlett-plus.ini` file.
+- Custom selection of the script to be executed.
+
+---
+
+## Project Structure
 
 ```text
 ScarlettPlus/
-├── .github/workflows/build.yml   # Build automático no GitHub Actions
-├── docs/HANDOFF.md               # Registro técnico do projeto
-├── src/
-│   ├── app.manifest              # Manifesto UAC e DPI
-│   ├── booster.cpp / booster.h   # Motor de otimização e reversão
-│   ├── common.h                  # Estruturas e utilitários
-│   ├── main.cpp                  # Ponto de entrada do programa
-│   ├── nt_native.h               # Funções nativas do Windows
-│   ├── resource.rc               # Recursos Win32
-│   ├── ui.cpp / ui.h             # Interface gráfica
-│   └── monitor.cpp / monitor.h   # Monitoramento do sistema
-├── CMakeLists.txt                # Configuração CMake
-└── README.md
+  .github/workflows/build.yml   # Automated build on GitHub Actions
+  docs/HANDOFF.md               # Technical project record
+  src/
+    app.manifest                # UAC and DPI manifest
+    booster.cpp, booster.h      # Optimization and recovery engine
+    common.h                    # Structures and utilities
+    main.cpp                    # Program entry point
+    monitor.cpp, monitor.h      # System monitoring
+    nt_native.h                 # Native Windows functions
+    resource.rc                 # Win32 resources
+    ui.cpp, ui.h                # Graphical interface
+  CMakeLists.txt                # CMake configuration
+  README.md
 ```
 
 ---
 
-## 🔨 Como Compilar
+## Building
 
-A compilação pode ser realizada diretamente pelo **CMD**, sem a necessidade de utilizar arquivos `.bat`.
+The project can be built directly from the command line, without additional batch files.
 
-### 📋 Pré-requisitos
+### Requirements
 
-| Requisito | Descrição |
-|-----------|-----------|
-| 🪟 **Sistema** | Windows 10 ou Windows 11 (64 bits) |
-| 🛠️ **Build Tools** | Visual Studio Build Tools com ferramentas de C++ (MSVC) |
-| 📦 **SDK** | Windows SDK instalado |
-| ⚙️ **Compilador** | C++20 configurado |
+| Requirement | Description |
+|-------------|-------------|
+| **System** | Windows 10 or Windows 11 (64-bit) |
+| **Build Tools** | Visual Studio Build Tools with C++ tools (MSVC) |
+| **SDK** | Windows SDK installed |
+| **Compiler** | C++20 support enabled |
 
-### 💻 Compilação pelo CMD (MSVC)
+### Command Line (MSVC)
 
-Abra o **Developer Command Prompt for Visual Studio**, navegue até a pasta raiz do projeto e execute os comandos abaixo:
+Open the **Developer Command Prompt for Visual Studio**, change to the project root directory and run the commands below:
 
 ```cmd
 if not exist build mkdir build
@@ -112,93 +117,69 @@ rc /nologo /fo build\resource.res src\resource.rc
 cl /nologo /std:c++20 /O2 /W4 /EHsc /utf-8 /DUNICODE /D_UNICODE /Febuild\ScarlettPlus.exe /Fobuild\ src\main.cpp src\booster.cpp src\monitor.cpp src\ui.cpp build\resource.res user32.lib gdi32.lib gdiplus.lib shell32.lib advapi32.lib psapi.lib powrprof.lib comdlg32.lib ole32.lib pdh.lib dxgi.lib /link /SUBSYSTEM:WINDOWS /MANIFEST:NO
 ```
 
-Após a compilação, o executável estará disponível em:
+The executable is generated at:
 
 ```text
-📦 build\ScarlettPlus.exe
+build\ScarlettPlus.exe
 ```
 
-### 🧩 Compilação com CMake
+### CMake
 
-Também é possível utilizar o **CMake** com MSVC:
+The project can also be built with **CMake** and MSVC:
 
 ```powershell
 cmake -B build -G "Visual Studio 17 2022" -A x64
 cmake --build build --config Release
 ```
 
-### 🤖 GitHub Actions
+### GitHub Actions
 
-O projeto também pode ser compilado automaticamente pelo **GitHub Actions**. Ao enviar alterações para o repositório, o workflow configurado poderá gerar o executável e disponibilizá-lo nos **Artifacts** da execução.
+A build workflow is provided in `.github/workflows/build.yml`. Changes pushed to the repository trigger the workflow, which produces the executable and publishes it in the **Artifacts** section of the run.
 
 ---
 
-## 🛡️ Whitelist de Processos
+## Process Whitelist
 
-Caso queira impedir que algum aplicativo específico seja encerrado durante o processo de otimização, adicione-o ao arquivo `scarlett-plus.ini`, localizado na mesma pasta do executável.
-
-**Exemplo:**
+To prevent a specific application from being terminated during the optimization process, add it to the `scarlett-plus.ini` file located in the same directory as the executable.
 
 ```ini
 [protegidos]
 whitelist=obs64.exe|voicemeeter.exe
 ```
 
-> 💡 **Dica:** Separe múltiplos executáveis usando o caractere `|` (pipe).
+Multiple executables must be separated by the `|` (pipe) character.
 
 ---
 
-## ⚠️ Segurança e Avisos
+## Security and Warnings
 
-> 🚨 **Leia com atenção antes de usar o modo Máximo Desempenho.**
+Read the following items before using the **Maximum Performance** mode.
 
-- 🔐 O aplicativo solicita privilégios de **Administrador** para executar determinadas operações de gerenciamento do Windows.
-- 💾 O encerramento de processos pode causar **perda de dados não salvos**.
-- ⚙️ Alguns serviços e aplicativos podem apresentar comportamentos inesperados após a otimização.
-- ✅ Recomenda-se **salvar todos os trabalhos** antes de utilizar o modo **Máximo Desempenho**.
-- 🔄 A restauração das configurações depende das operações que o programa conseguiu registrar e executar corretamente.
-
----
-
-## 📊 Status do Projeto
-
-<div align="center">
-
-![Status](https://img.shields.io/badge/Status-Em%20Desenvolvimento-yellow?style=for-the-badge)
-![Version](https://img.shields.io/badge/Versão%20Atual-0.1.4-orange?style=for-the-badge)
-
-</div>
-
-> ⚠️ O **Scarlett Plus** ainda está em fase de testes e desenvolvimento. Bugs, falhas e incompatibilidades podem ocorrer.
->
-> 🚧 O projeto continuará recebendo melhorias, correções e atualizações conforme os problemas forem identificados.
+- The application requests **Administrator** privileges to perform certain Windows management operations.
+- Terminating processes may cause the loss of unsaved data.
+- Some services and applications may behave unexpectedly after the optimization.
+- Save all work before using the **Maximum Performance** mode.
+- The restoration of settings depends on the operations the program was able to record and complete successfully.
 
 ---
 
-## 💚 Código Aberto
+## Project Status
 
-<div align="center">
+![Status](https://img.shields.io/badge/Status-In%20Development-yellow?style=for-the-badge)
+![Version](https://img.shields.io/badge/Current%20Version-0.1.4-orange?style=for-the-badge)
 
-**O Scarlett Plus é 100% open source.**
-
-</div>
-
-Você pode:
-
-- 📖 Acessar o código-fonte
-- 🔬 Estudar seu funcionamento
-- 💡 Propor melhorias
-- ✏️ Realizar modificações
-- 🛠️ Criar sua própria build do programa
-
-> 🔒 **Privacidade:** não coletamos dados dos usuários.
+Scarlett Plus is still in testing and development. Bugs, failures and incompatibilities may occur. The project will continue to receive improvements, corrections and updates as issues are identified.
 
 ---
 
-<div align="center">
+## Open Source
 
-**Feito com ❤️ para a comunidade Windows**
+Scarlett Plus is fully open source. You may:
 
-⭐ Se este projeto te ajudou, considere deixar uma estrela!
+- Read the source code.
+- Study how the program works.
+- Propose improvements.
+- Modify the code.
+- Build your own version of the program.
 
-</div>
+No user data is collected.
