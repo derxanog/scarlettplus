@@ -91,7 +91,6 @@ ScarlettPlus/
 ```
 
 ---
-
 ## Building
 
 The project can be built directly from the command line, without additional batch files.
@@ -101,8 +100,8 @@ The project can be built directly from the command line, without additional batc
 | Requirement | Description |
 |-------------|-------------|
 | **System** | Windows 10 or Windows 11 (64-bit) |
-| **Build Tools** | Visual Studio Build Tools with C++ tools (MSVC) |
-| **SDK** | Windows SDK installed |
+| **Build Tools** | Visual Studio Build Tools with C++ tools (MSVC) or MinGW-w64 (GCC) |
+| **SDK** | Windows SDK installed (included with MSVC or MinGW-w64) |
 | **Compiler** | C++20 support enabled |
 
 ### Command Line (MSVC)
@@ -115,12 +114,27 @@ if not exist build mkdir build
 rc /nologo /fo build\resource.res src\resource.rc
 
 cl /nologo /std:c++20 /O2 /W4 /EHsc /utf-8 /DUNICODE /D_UNICODE /Febuild\ScarlettPlus.exe /Fobuild\ src\main.cpp src\booster.cpp src\monitor.cpp src\ui.cpp build\resource.res user32.lib gdi32.lib gdiplus.lib shell32.lib advapi32.lib psapi.lib powrprof.lib comdlg32.lib ole32.lib pdh.lib dxgi.lib /link /SUBSYSTEM:WINDOWS /MANIFEST:NO
+
+```
+
+### Command Line (MinGW-w64)
+
+Make sure `g++` and `windres` (from MSYS2 / MinGW-w64) are in your system `PATH`, change to the project root directory and run the commands below:
+
+```cmd
+if not exist build mkdir build
+
+windres src\resource.rc -O coff -o build\resource.res
+
+g++ -std=c++20 -O2 -Wall -Wextra -municode -mwindows -static -static-libgcc -static-libstdc++ -DUNICODE -D_UNICODE src\main.cpp src\booster.cpp src\monitor.cpp src\ui.cpp build\resource.res -o build\ScarlettPlus.exe -luser32 -lgdi32 -lgdiplus -lshell32 -ladvapi32 -lpsapi -lpowrprof -lcomdlg32 -lole32 -lpdh -ldxgi
+
 ```
 
 The executable is generated at:
 
 ```text
 build\ScarlettPlus.exe
+
 ```
 
 ### CMake
@@ -130,13 +144,22 @@ The project can also be built with **CMake** and MSVC:
 ```powershell
 cmake -B build -G "Visual Studio 17 2022" -A x64
 cmake --build build --config Release
+
+```
+
+Or with **CMake** and MinGW-w64:
+
+```powershell
+cmake -B build -G "MinGW Makefiles" -DCMAKE_BUILD_TYPE=Release
+cmake --build build
+
 ```
 
 ### GitHub Actions
 
 A build workflow is provided in `.github/workflows/build.yml`. Changes pushed to the repository trigger the workflow, which produces the executable and publishes it in the **Artifacts** section of the run.
 
----
+```
 
 ## Process Whitelist
 
