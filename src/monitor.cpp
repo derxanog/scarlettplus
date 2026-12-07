@@ -94,8 +94,8 @@ std::wstring FormatLuidTag(LUID luid) {
     return buf;
 }
 
-// Soma utilização por engine (3D, Copy, VideoDecode, etc.) para cada LUID e pega o máximo,
-// igual ao Gerenciador de Tarefas do Windows.
+// Sums utilization per engine (3D, Copy, VideoDecode, etc.) for each LUID and takes the max,
+// matching Windows Task Manager behavior.
 void FillGpuUsageFromPdh(std::vector<GpuInfo>& gpus) {
     if (!g_cGpuEng || gpus.empty()) return;
 
@@ -112,7 +112,7 @@ void FillGpuUsageFromPdh(std::vector<GpuInfo>& gpus) {
         return;
     }
 
-    // [gpuIndex][engtype] -> soma de utilização daquele engine
+    // [gpuIndex][engtype] -> sum of utilization for that engine
     std::vector<std::map<std::wstring, double>> perGpuEngine(gpus.size());
     std::vector<std::wstring> luidTags(gpus.size());
     for (size_t g = 0; g < gpus.size(); ++g) {
@@ -184,7 +184,7 @@ std::vector<GpuInfo> QueryDxgiGpus() {
             }
         }
         adapter->Release();
-        if (out.size() >= 2) break;  // GPU 0 e GPU 1
+        if (out.size() >= 2) break;  // GPU 0 and GPU 1
     }
 
     factory->Release();

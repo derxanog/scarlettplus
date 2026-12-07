@@ -36,7 +36,7 @@ target_link_libraries(ScarlettPlus PRIVATE
 
 if(MSVC)
     target_compile_options(ScarlettPlus PRIVATE /W4 /O2 /EHsc /utf-8)
-    # Remove manifest duplicado do linker pois resource.rc já embute app.manifest
+    # Disable linker-generated manifest because resource.rc already embeds app.manifest
     set_target_properties(ScarlettPlus PROPERTIES LINK_FLAGS "/MANIFEST:NO")
 else()
     target_compile_options(ScarlettPlus PRIVATE -Wall -Wextra -O2)

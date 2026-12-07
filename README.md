@@ -20,9 +20,10 @@
 ## Table of Contents
 
 - [Overview](#overview)
+- [Multi-Language Support](#multi-language-support)
 - [Project Structure](#project-structure)
 - [Building](#building)
-- [Process Whitelist](#process-whitelist)
+- [Configuration and Process Whitelist](#configuration-and-process-whitelist)
 - [Security and Warnings](#security-and-warnings)
 - [Project Status](#project-status)
 - [Open Source](#open-source)
@@ -38,7 +39,7 @@
 - Temporarily pauses non-essential Windows services, provided they are running.
 - Activates the **Ultimate Performance** power plan, with **High Performance** as an alternative.
 - Temporarily disables window animations.
-- Performs memory management and release operations.
+- Performs memory management and release operations (Working Set trimming and NT Standby/Modified List purging).
 
 ### Revert Performance Mode
 
@@ -64,10 +65,31 @@
 
 ### Interface
 
-- Graphical interface built with **Win32/GDI**.
+- Graphical interface built with **Win32/GDI** (`0% GPU/VRAM` when idle).
 - Real-time telemetry.
+- Multi-language UI (English default, Spanish, Portuguese BR, French) switchable in **Settings**.
 - Settings persisted in the `scarlett-plus.ini` file.
 - Custom selection of the script to be executed.
+
+---
+
+## Multi-Language Support
+
+Scarlett Plus defaults to **English** and includes built-in language switching directly inside the **Settings** tab:
+
+| Language | Option Label | INI Code |
+|----------|--------------|----------|
+| **English** *(Default)* | `English` | `en` |
+| **Spanish** | `Español` | `es` |
+| **Portuguese (Brazil)** | `Português (BR)` | `pt-br` |
+| **French** | `Français` | `fr` |
+
+### Performance-First Localization Design
+
+- **Zero runtime overhead**: All translations are stored in a compile-time `constexpr` static lookup table (`src/i18n.h`) inside the binary's read-only `.rdata` section.
+- **No extra RAM, CPU, or GPU cost**: No external locale files, no JSON/XML parsers, no hash maps, and zero per-frame heap allocations when rendering labels.
+- **Instant preview & persistence**: Selecting a language in **Settings** previews it immediately; clicking **Save** writes `[language] code=<en|es|pt-br|fr>` to `scarlett-plus.ini`, and **Cancel** reverts without saving.
+- **Native language labels**: Language buttons always display their native names (`English`, `Español`, `Português (BR)`, `Français`) so you can easily switch back from any locale.
 
 ---
 
@@ -80,17 +102,20 @@ ScarlettPlus/
   src/
     app.manifest                # UAC and DPI manifest
     booster.cpp, booster.h      # Optimization and recovery engine
-    common.h                    # Structures and utilities
-    main.cpp                    # Program entry point
+    common.h                    # Structures, config, and Win32 utilities
+    i18n.h                      # Zero-overhead multi-language string table (EN, ES, PT-BR, FR)
+    main.cpp                    # Program entry point and INI persistence
     monitor.cpp, monitor.h      # System monitoring
-    nt_native.h                 # Native Windows functions
-    resource.rc                 # Win32 resources
+    nt_native.h                 # Native Windows NT functions
+    resource.rc                 # Win32 resources (EN-US version info & icons)
     ui.cpp, ui.h                # Graphical interface
+  CHANGES.md                    # GitHub commit messages and release notes template
   CMakeLists.txt                # CMake configuration
   README.md
 ```
 
 ---
+
 ## Building
 
 The project can be built directly from the command line, without additional batch files.
@@ -114,7 +139,6 @@ if not exist build mkdir build
 rc /nologo /fo build\resource.res src\resource.rc
 
 cl /nologo /std:c++20 /O2 /W4 /EHsc /utf-8 /DUNICODE /D_UNICODE /Febuild\ScarlettPlus.exe /Fobuild\ src\main.cpp src\booster.cpp src\monitor.cpp src\ui.cpp build\resource.res user32.lib gdi32.lib gdiplus.lib shell32.lib advapi32.lib psapi.lib powrprof.lib comdlg32.lib ole32.lib pdh.lib dxgi.lib /link /SUBSYSTEM:WINDOWS /MANIFEST:NO
-
 ```
 
 ### Command Line (MinGW-w64)
@@ -127,14 +151,12 @@ if not exist build mkdir build
 windres src\resource.rc -O coff -o build\resource.res
 
 g++ -std=c++20 -O2 -Wall -Wextra -municode -mwindows -static -static-libgcc -static-libstdc++ -DUNICODE -D_UNICODE src\main.cpp src\booster.cpp src\monitor.cpp src\ui.cpp build\resource.res -o build\ScarlettPlus.exe -luser32 -lgdi32 -lgdiplus -lshell32 -ladvapi32 -lpsapi -lpowrprof -lcomdlg32 -lole32 -lpdh -ldxgi
-
 ```
 
 The executable is generated at:
 
 ```text
 build\ScarlettPlus.exe
-
 ```
 
 ### CMake
@@ -144,7 +166,6 @@ The project can also be built with **CMake** and MSVC:
 ```powershell
 cmake -B build -G "Visual Studio 17 2022" -A x64
 cmake --build build --config Release
-
 ```
 
 Or with **CMake** and MinGW-w64:
@@ -152,25 +173,39 @@ Or with **CMake** and MinGW-w64:
 ```powershell
 cmake -B build -G "MinGW Makefiles" -DCMAKE_BUILD_TYPE=Release
 cmake --build build
-
 ```
 
 ### GitHub Actions
 
 A build workflow is provided in `.github/workflows/build.yml`. Changes pushed to the repository trigger the workflow, which produces the executable and publishes it in the **Artifacts** section of the run.
 
-```
+---
 
-## Process Whitelist
+## Configuration and Process Whitelist
 
-To prevent a specific application from being terminated during the optimization process, add it to the `scarlett-plus.ini` file located in the same directory as the executable.
+Settings are stored in `scarlett-plus.ini` (UTF-16 LE) located in the same directory as the executable.
+
+### Language Setting
 
 ```ini
-[protegidos]
+[language]
+code=en
+```
+
+Accepted values: `en` (default), `es`, `pt-br`, `fr`.
+
+### Process Whitelist
+
+To prevent a specific application from being terminated during the optimization process, add it under `[protected]` in `scarlett-plus.ini`:
+
+```ini
+[protected]
 whitelist=obs64.exe|voicemeeter.exe
 ```
 
 Multiple executables must be separated by the `|` (pipe) character.
+
+> **Backward compatibility:** Existing `scarlett-plus.ini` and `scarlett-plus.state.ini` files created by earlier versions with Portuguese section/key names (such as `[protegidos]`) continue to be read automatically and are migrated to English keys on the next save.
 
 ---
 

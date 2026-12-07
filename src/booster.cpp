@@ -1,4 +1,5 @@
 #include "booster.h"
+#include "i18n.h"
 #include "nt_native.h"
 
 void PostLogLine(HWND hwnd, const std::wstring& text) {
@@ -46,7 +47,7 @@ bool IsProtectedProcess(const std::wstring& lowerName) {
         L"msmpeng.exe",
         L"nissrv.exe",
         L"wmiprvse.exe",
-        L"ScarlettPlus.exe"
+        L"scarlettplus.exe"
     };
 
     for (const wchar_t* item : kProtected) {
@@ -66,7 +67,7 @@ bool CloseExplorerCleanly() {
     DWORD explorerPid = 0;
     GetWindowThreadProcessId(tray, &explorerPid);
 
-    // 0x5B4 = comando interno do Windows para encerrar o Explorer sem auto-respawn do Winlogon.
+    // 0x5B4 = internal Windows command to close Explorer without Winlogon auto-respawn.
     PostMessageW(tray, 0x5B4, 0, 0);
 
     if (explorerPid != 0) {
@@ -116,7 +117,7 @@ int KillProcesses(bool includeExplorer,
             if (isExplorer && !includeExplorer) continue;
             if (IsProtectedProcess(name)) continue;
 
-            // Serviços rodam na sessão 0: nunca encerrar via TerminateProcess.
+            // Services run in Session 0: never terminate them via TerminateProcess.
             DWORD session = 0;
             if (ProcessIdToSessionId(pid, &session) && session != mySession) continue;
 
@@ -175,26 +176,26 @@ int TrimWorkingSets() {
 }
 
 const wchar_t* const kServices[] = {
-    L"SysMain",            // Superfetch / cache de memória
-    L"WSearch",            // Indexação do Windows Search
-    L"Spooler",            // Fila de impressão
+    L"SysMain",            // Superfetch / memory cache
+    L"WSearch",            // Windows Search indexing
+    L"Spooler",            // Print spooler
     L"wuauserv",           // Windows Update
-    L"BITS",               // Transferência em segundo plano
+    L"BITS",               // Background Intelligent Transfer Service
     L"DoSvc",              // Delivery Optimization
-    L"DiagTrack",          // Telemetria
-    L"dmwappushservice",   // WAP push
-    L"WerSvc",             // Relatório de erros
-    L"PcaSvc",             // Assistente de compatibilidade
-    L"TrkWks",             // Rastreamento de links
-    L"RemoteRegistry",     // Registro remoto
-    L"MapsBroker",         // Mapas offline
-    L"WMPNetworkSvc",      // Compartilhamento de mídia
-    L"XblAuthManager",     // Serviços Xbox
-    L"XblGameSave",
-    L"XboxNetApiSvc",
-    L"XboxGipSvc",
-    L"PhoneSvc",           // Serviço de telefonia
-    L"RetailDemo"          // Demonstração de varejo
+    L"DiagTrack",          // Connected User Experiences and Telemetry
+    L"dmwappushservice",   // WAP Push message routing
+    L"WerSvc",             // Windows Error Reporting
+    L"PcaSvc",             // Program Compatibility Assistant
+    L"TrkWks",             // Distributed Link Tracking Client
+    L"RemoteRegistry",     // Remote Registry
+    L"MapsBroker",         // Downloaded Maps Manager
+    L"WMPNetworkSvc",      // Windows Media Player Network Sharing
+    L"XblAuthManager",     // Xbox Live Auth Manager
+    L"XblGameSave",        // Xbox Live Game Save
+    L"XboxNetApiSvc",      // Xbox Live Networking Service
+    L"XboxGipSvc",         // Xbox Accessory Management Service
+    L"PhoneSvc",           // Phone Service
+    L"RetailDemo"          // Retail Demo Service
 };
 
 int StopNonEssentialServices(std::vector<std::wstring>& stopped) {
@@ -305,13 +306,14 @@ uint64_t FileTimeToUInt64(const FILETIME& ft) {
 }  // namespace
 
 void DoBoost(HWND hwnd) {
-    PostLogLine(hwnd, L"Aplicando modo de máximo desempenho...");
+    using namespace i18n;
+    PostLogLine(hwnd, Tr(STR_BOOST_START));
 
     MEMORYSTATUSEX before{};
     before.dwLength = sizeof(before);
     GlobalMemoryStatusEx(&before);
 
-    // Preserva o estado original caso o Boost seja acionado novamente.
+    // Preserve original state if Boost is triggered more than once.
     BoostState st = LoadState();
     const bool alreadyActive = st.active;
     st.active = true;
@@ -322,8 +324,7 @@ void DoBoost(HWND hwnd) {
         }
         bool ok = SetPowerGuid(kPlanUltimate);
         if (!ok) ok = SetPowerGuid(kPlanHigh);
-        PostLogLine(hwnd, ok ? L"Plano de energia: máximo desempenho ativado."
-                             : L"Plano de energia: não foi possível alterar.");
+        PostLogLine(hwnd, Tr(ok ? STR_BOOST_POWER_OK : STR_BOOST_POWER_FAIL));
     }
 
     if (g_cfg.disableAnimations) {
@@ -331,31 +332,34 @@ void DoBoost(HWND hwnd) {
         if (DisableAnimations(prevAnim)) {
             if (!alreadyActive) st.prevMinAnimate = prevAnim;
             st.animationsDisabled = true;
-            PostLogLine(hwnd, L"Animações do Windows desativadas.");
+            PostLogLine(hwnd, Tr(STR_BOOST_ANIM_OFF));
         }
     }
 
     if (g_cfg.stopServices) {
         int count = StopNonEssentialServices(st.services);
-        PostLogLine(hwnd, L"Serviços pausados nesta etapa: " + std::to_wstring(count) + L".");
+        PostLogLine(hwnd, std::wstring(Tr(STR_BOOST_SERVICES_PAUSED)) +
+                              std::to_wstring(count) + L".");
     }
 
     bool explorerKilled = false;
     int killed = KillProcesses(g_cfg.closeExplorer, st.apps, explorerKilled);
     if (explorerKilled) st.explorerClosed = true;
-    PostLogLine(hwnd, L"Processos encerrados: " + std::to_wstring(killed) + L".");
+    PostLogLine(hwnd, std::wstring(Tr(STR_BOOST_PROCS_KILLED)) +
+                          std::to_wstring(killed) + L".");
 
     if (g_cfg.trimMemory) {
         int trimmed = TrimWorkingSets();
         bool purged = nt::PurgeSystemMemoryLists();
-        PostLogLine(hwnd, L"Working set limpo em " + std::to_wstring(trimmed) +
-                              L" processo(s)" +
-                              (purged ? L" + Standby List NT purgada." : L"."));
+        PostLogLine(hwnd, std::wstring(Tr(STR_BOOST_WS_TRIMMED_1)) +
+                              std::to_wstring(trimmed) +
+                              Tr(STR_BOOST_WS_TRIMMED_2) +
+                              (purged ? Tr(STR_BOOST_WS_PURGED) : L"."));
     }
 
     SaveState(st);
 
-    // Reduz a pegada de RAM do próprio utilitário após concluir o Boost.
+    // Shrink the utility's own RAM footprint after Boost completes.
     EmptyWorkingSet(GetCurrentProcess());
 
     MEMORYSTATUSEX after{};
@@ -365,48 +369,51 @@ void DoBoost(HWND hwnd) {
         (after.ullAvailPhys > before.ullAvailPhys)
             ? (after.ullAvailPhys - before.ullAvailPhys)
             : 0;
-    PostLogLine(hwnd, L"RAM disponível: " +
+    PostLogLine(hwnd, std::wstring(Tr(STR_BOOST_AVAIL_RAM)) +
                           std::to_wstring(after.ullAvailPhys / (1024ULL * 1024ULL)) +
                           L" MB (+" + std::to_wstring(freed / (1024ULL * 1024ULL)) +
                           L" MB).");
-    PostLogLine(hwnd, L"Modo de máximo desempenho ativo.");
+    PostLogLine(hwnd, Tr(STR_BOOST_ACTIVE));
 }
 
 void DoRevert(HWND hwnd) {
+    using namespace i18n;
     BoostState st = LoadState();
     if (!st.active && st.powerGuid.empty() && st.services.empty() &&
         st.apps.empty() && !st.explorerClosed && !st.animationsDisabled) {
-        PostLogLine(hwnd, L"Nada para reverter.");
+        PostLogLine(hwnd, Tr(STR_REVERT_NOTHING));
         return;
     }
 
-    PostLogLine(hwnd, L"Restaurando o sistema...");
+    PostLogLine(hwnd, Tr(STR_REVERT_START));
 
     if (!st.powerGuid.empty()) {
-        PostLogLine(hwnd, SetPowerGuid(st.powerGuid)
-                              ? L"Plano de energia restaurado."
-                              : L"Plano de energia: falha ao restaurar.");
+        PostLogLine(hwnd, Tr(SetPowerGuid(st.powerGuid)
+                                 ? STR_REVERT_POWER_OK
+                                 : STR_REVERT_POWER_FAIL));
     }
 
     if (st.animationsDisabled) {
         RestoreAnimations(st.prevMinAnimate);
-        PostLogLine(hwnd, L"Animações do Windows restauradas.");
+        PostLogLine(hwnd, Tr(STR_REVERT_ANIM_ON));
     }
 
     if (!st.services.empty()) {
         int started = StartServicesList(st.services);
-        PostLogLine(hwnd, L"Serviços religados: " + std::to_wstring(started) + L"/" +
+        PostLogLine(hwnd, std::wstring(Tr(STR_REVERT_SERVICES_1)) +
+                              std::to_wstring(started) + L"/" +
                               std::to_wstring(st.services.size()) + L".");
     }
 
     if (st.explorerClosed) {
         ShellExecuteW(nullptr, L"open", L"explorer.exe", nullptr, nullptr, SW_SHOWNORMAL);
-        PostLogLine(hwnd, L"Explorer reiniciado.");
+        PostLogLine(hwnd, Tr(STR_REVERT_EXPLORER));
     }
 
     if (g_cfg.reopenApps && !st.apps.empty()) {
         int opened = ReopenAppsList(st.apps);
-        PostLogLine(hwnd, L"Aplicativos reabertos: " + std::to_wstring(opened) + L".");
+        PostLogLine(hwnd, std::wstring(Tr(STR_REVERT_APPS)) +
+                              std::to_wstring(opened) + L".");
         st.apps.clear();
     }
 
@@ -415,29 +422,32 @@ void DoRevert(HWND hwnd) {
     st.animationsDisabled = false;
     st.powerGuid.clear();
     st.services.clear();
-    SaveState(st);  // Mantém a lista de apps caso o usuário use "Reabrir aplicativos".
-    PostLogLine(hwnd, L"Sistema restaurado ao estado padrão.");
+    SaveState(st);  // Keeps the app list in case the user clicks "Reopen apps".
+    PostLogLine(hwnd, Tr(STR_REVERT_DONE));
 }
 
 void DoReopen(HWND hwnd) {
+    using namespace i18n;
     BoostState st = LoadState();
     if (st.apps.empty()) {
-        PostLogLine(hwnd, L"Nenhum aplicativo para reabrir.");
+        PostLogLine(hwnd, Tr(STR_REOPEN_NONE));
         return;
     }
     int opened = ReopenAppsList(st.apps);
     st.apps.clear();
     SaveState(st);
-    PostLogLine(hwnd, L"Aplicativos reabertos: " + std::to_wstring(opened) + L".");
+    PostLogLine(hwnd, std::wstring(Tr(STR_REVERT_APPS)) +
+                          std::to_wstring(opened) + L".");
 }
 
 bool LaunchScarlett(HWND hwnd) {
+    using namespace i18n;
     if (g_cfg.scarlettPath.empty()) {
-        PostLogLine(hwnd, L"Caminho do script Scarlett não configurado.");
+        PostLogLine(hwnd, Tr(STR_SCARLETT_NO_PATH));
         return false;
     }
     if (!FileExists(g_cfg.scarlettPath)) {
-        PostLogLine(hwnd, L"Arquivo não encontrado: " + g_cfg.scarlettPath);
+        PostLogLine(hwnd, std::wstring(Tr(STR_SCARLETT_NOT_FOUND)) + g_cfg.scarlettPath);
         return false;
     }
 
@@ -452,7 +462,7 @@ bool LaunchScarlett(HWND hwnd) {
     sei.nShow = SW_SHOWNORMAL;
 
     if (!ShellExecuteExW(&sei)) {
-        PostLogLine(hwnd, L"Falha ao iniciar o script Scarlett.");
+        PostLogLine(hwnd, Tr(STR_SCARLETT_FAIL));
         return false;
     }
 
@@ -464,8 +474,9 @@ bool LaunchScarlett(HWND hwnd) {
         CloseHandle(sei.hProcess);
     }
 
-    PostLogLine(hwnd, L"Scarlett iniciado: " + FileNameOf(g_cfg.scarlettPath) +
-                          (g_cfg.highPriorityScarlett ? L" (Alta Prioridade)" : L""));
+    PostLogLine(hwnd, std::wstring(Tr(STR_SCARLETT_STARTED)) +
+                          FileNameOf(g_cfg.scarlettPath) +
+                          (g_cfg.highPriorityScarlett ? Tr(STR_SCARLETT_HIGH_PRIO) : L""));
     return true;
 }
 

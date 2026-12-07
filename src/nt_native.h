@@ -4,7 +4,7 @@
 
 namespace nt {
 
-// Classes de informação do NT para limpeza de listas de memória.
+// NT information classes for memory list purging.
 inline constexpr ULONG kSystemMemoryListInformation = 80;
 
 enum SYSTEM_MEMORY_LIST_COMMAND : ULONG {
@@ -29,7 +29,7 @@ using PFN_SetProcessInformation = BOOL(WINAPI*)(
     LPVOID ProcessInformation,
     DWORD ProcessInformationSize);
 
-// Habilita um privilégio específico no token do processo atual.
+// Enables a specific privilege on the current process token.
 inline bool EnablePrivilege(const wchar_t* privilegeName) {
     HANDLE token = nullptr;
     if (!OpenProcessToken(GetCurrentProcess(),
@@ -52,7 +52,7 @@ inline bool EnablePrivilege(const wchar_t* privilegeName) {
     return ok;
 }
 
-// Habilita todos os privilégios necessários para gerenciamento avançado de processos e RAM.
+// Enables all privileges required for advanced process and RAM management.
 inline void EnableAllBoosterPrivileges() {
     EnablePrivilege(SE_DEBUG_NAME);
     EnablePrivilege(SE_PROF_SINGLE_PROCESS_NAME);
@@ -60,7 +60,7 @@ inline void EnableAllBoosterPrivileges() {
     EnablePrivilege(SE_SHUTDOWN_NAME);
 }
 
-// Verifica se o processo atual está rodando elevado (Administrador).
+// Checks whether the current process is running elevated (Administrator).
 inline bool IsProcessElevated() {
     HANDLE token = nullptr;
     bool elevated = false;
@@ -75,7 +75,7 @@ inline bool IsProcessElevated() {
     return elevated;
 }
 
-// Executa comandos NT de limpeza de Standby List / Modified List via ntdll.dll.
+// Executes NT commands to purge the Standby List / Modified List via ntdll.dll.
 inline bool PurgeSystemMemoryLists() {
     HMODULE ntdll = GetModuleHandleW(L"ntdll.dll");
     if (!ntdll) return false;
@@ -108,7 +108,7 @@ inline bool PurgeSystemMemoryLists() {
     return anyOk;
 }
 
-// Desativa o Power Throttling (EcoQoS do Windows 11) para o processo alvo.
+// Disables Power Throttling (Windows 11 EcoQoS) for the target process.
 inline void DisablePowerThrottling(HANDLE hProcess) {
     if (!hProcess) return;
     HMODULE kernel32 = GetModuleHandleW(L"kernel32.dll");
@@ -130,7 +130,7 @@ inline void DisablePowerThrottling(HANDLE hProcess) {
     LocalPowerThrottlingState state{};
     state.Version = 1;
     state.ControlMask = 0x1;
-    state.StateMask = 0;  // 0 = desativa throttling
+    state.StateMask = 0;  // 0 = disable throttling
 
     fnSetProcessInformation(hProcess, 4, &state, sizeof(state));
 }

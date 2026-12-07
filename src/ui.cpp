@@ -1,10 +1,12 @@
 #include "ui.h"
 #include "booster.h"
+#include "i18n.h"
 #include "monitor.h"
 
 #include <objidl.h>
 #include <gdiplus.h>
 #include <cstdio>
+#include <cwchar>
 #include <unordered_set>
 
 namespace {
@@ -35,7 +37,7 @@ struct ThemePalette {
 };
 
 constexpr ThemePalette kThemeLight = {
-    RGB(228, 230, 235),  // bg (XP Silver / Cinza Claro)
+    RGB(228, 230, 235),  // bg (XP Silver / Light Gray)
     RGB(246, 247, 250),  // surface
     RGB(232, 235, 241),  // surfaceGradBot
     RGB(255, 255, 255),  // surfaceHi
@@ -60,7 +62,7 @@ constexpr ThemePalette kThemeLight = {
 };
 
 constexpr ThemePalette kThemeDark = {
-    RGB(42, 44, 49),     // bg (XP Zune / Cinza Escuro)
+    RGB(42, 44, 49),     // bg (XP Zune / Dark Gray)
     RGB(56, 59, 66),     // surface
     RGB(46, 49, 55),     // surfaceGradBot
     RGB(66, 70, 78),     // surfaceHi
@@ -86,7 +88,7 @@ constexpr ThemePalette kThemeDark = {
 
 bool IsSystemDarkTheme() {
     HKEY key = nullptr;
-    DWORD value = 1;  // 1 = claro (padrão), 0 = escuro
+    DWORD value = 1;  // 1 = light (default), 0 = dark
     DWORD size = sizeof(value);
     if (RegOpenKeyExW(
             HKEY_CURRENT_USER,
@@ -105,6 +107,13 @@ const ThemePalette& T() {
 
 constexpr UINT_PTR TIMER_ANIM = 1;
 constexpr UINT_PTR TIMER_TELEMETRY = 2;
+
+enum AppStatus : uint8_t {
+    STATUS_READY = 0,
+    STATUS_RUNNING,
+    STATUS_WARNING,
+    STATUS_ERROR
+};
 
 enum ControlId {
     ID_NONE = 0,
@@ -128,7 +137,11 @@ enum ControlId {
     ID_CHK_ANIM,
     ID_CHK_AUTOBOOST,
     ID_CHK_REOPEN,
-    ID_CHK_HIGHPRIO
+    ID_CHK_HIGHPRIO,
+    ID_LANG_EN,
+    ID_LANG_ES,
+    ID_LANG_PT_BR,
+    ID_LANG_FR
 };
 
 struct UiItem {
@@ -144,7 +157,7 @@ struct ProcRowHit {
 
 HWND g_hwnd = nullptr;
 HWND g_pathEdit = nullptr;
-int g_view = 0;  // 0 = Painel, 1 = Monitor, 2 = Configurações
+int g_view = 0;  // 0 = Dashboard, 1 = Monitor, 2 = Settings
 int g_hot = ID_NONE;
 bool g_busy = false;
 bool g_elevated = false;
@@ -162,7 +175,7 @@ int g_procMaxScroll = 0;
 
 std::vector<std::wstring> g_log;
 std::vector<UiItem> g_items;
-std::wstring g_status = L"PRONTO";
+AppStatus g_status = STATUS_READY;
 
 HFONT g_fH1 = nullptr;
 HFONT g_fCardTitle = nullptr;
@@ -179,6 +192,23 @@ HICON g_icoRevert = nullptr;
 HICON g_icoPlay = nullptr;
 HICON g_icoReopen = nullptr;
 HICON g_icoRefresh = nullptr;
+
+Language ActiveLang() {
+    return (g_view == 2) ? g_edit.language : g_cfg.language;
+}
+
+const wchar_t* L(i18n::StrId id) {
+    return i18n::Tr(ActiveLang(), id);
+}
+
+const wchar_t* StatusText() {
+    switch (g_status) {
+    case STATUS_RUNNING: return L(i18n::STR_STATUS_RUNNING);
+    case STATUS_WARNING: return L(i18n::STR_STATUS_WARNING);
+    case STATUS_ERROR:   return L(i18n::STR_STATUS_ERROR);
+    default:             return L(i18n::STR_STATUS_READY);
+    }
+}
 
 int S(int value) {
     return MulDiv(value, static_cast<int>(g_dpi), 96);
@@ -238,11 +268,11 @@ void LayoutUi() {
         g_items.push_back(it);
     };
 
-    // Controles da barra de título estilo  WP
+    // XP-style title bar controls
     add(ID_MIN, kDesignW - 76, 8, kDesignW - 46, 32, true);
     add(ID_CLOSE, kDesignW - 40, 8, kDesignW - 10, 32, true);
 
-    // Abas clássicas estilo XP (acima do painel principal)
+    // Classic XP tabs (above the main content panel)
     add(ID_TAB_MAIN, 20, 48, 126, 76, true);
     add(ID_TAB_MONITOR, 130, 48, 240, 76, true);
     add(ID_TAB_SETTINGS, 244, 48, 376, 76, !g_busy);
@@ -252,7 +282,7 @@ void LayoutUi() {
         add(ID_BOOST, 30, 152, 558, 242, idle);
         add(ID_REVERT, 30, 254, 558, 344, idle && (g_boostActive || g_canReopen));
         add(ID_SCARLETT, 30, 356, 558, 446, idle);
-        add(ID_REOPEN, 30, 464, 236, 506, idle && g_canReopen);
+        add(ID_REOPEN, 30, 464, 246, 506, idle && g_canReopen);
     } else if (g_view == 1) {
         add(ID_MON_REFRESH, kDesignW - 140, 326, kDesignW - 30, 354, true);
     } else {
@@ -265,6 +295,13 @@ void LayoutUi() {
         add(ID_CHK_AUTOBOOST, 30, 402, 620, 430, true);
         add(ID_CHK_REOPEN, 30, 436, 620, 464, true);
         add(ID_CHK_HIGHPRIO, 30, 470, 620, 498, true);
+
+        // Language selector options (right column)
+        add(ID_LANG_EN, 654, 270, 894, 302, true);
+        add(ID_LANG_ES, 654, 308, 894, 340, true);
+        add(ID_LANG_PT_BR, 654, 346, 894, 378, true);
+        add(ID_LANG_FR, 654, 384, 894, 416, true);
+
         add(ID_SAVE, 30, 518, 186, 558, true);
         add(ID_CANCEL, 198, 518, 354, 558, true);
     }
@@ -459,14 +496,24 @@ void StrokeLine(HDC dc, int x1, int y1, int x2, int y2, COLORREF color, int widt
                static_cast<float>(x2), static_cast<float>(y2));
 }
 
-void DrawLabel(HDC dc, const std::wstring& text, const RECT& rc,
+void DrawLabel(HDC dc, const wchar_t* text, int len, const RECT& rc,
                COLORREF color, HFONT font, UINT flags) {
     SetTextColor(dc, color);
     SetBkMode(dc, TRANSPARENT);
     HFONT old = static_cast<HFONT>(SelectObject(dc, font));
     RECT copy = rc;
-    DrawTextW(dc, text.c_str(), static_cast<int>(text.size()), &copy, flags);
+    DrawTextW(dc, text, len, &copy, flags);
     SelectObject(dc, old);
+}
+
+void DrawLabel(HDC dc, const wchar_t* text, const RECT& rc,
+               COLORREF color, HFONT font, UINT flags) {
+    DrawLabel(dc, text, -1, rc, color, font, flags);
+}
+
+void DrawLabel(HDC dc, const std::wstring& text, const RECT& rc,
+               COLORREF color, HFONT font, UINT flags) {
+    DrawLabel(dc, text.c_str(), static_cast<int>(text.size()), rc, color, font, flags);
 }
 
 void DrawCenteredIcon(HDC dc, HICON icon, const RECT& rc, int pxSize) {
@@ -497,7 +544,7 @@ void DrawProgressBar(HDC dc, const RECT& rc, int pct, COLORREF fillCol) {
 void PaintTitleBarAndTabs(HDC dc) {
     const ThemePalette& t = T();
 
-    // Barra de título estilo WP com gradiente metálico
+    // XP-style title bar with metallic gradient
     RECT titleBar{0, 0, S(kDesignW), S(40)};
     FillGradRound(dc, titleBar, 0, t.titleTop, t.titleBot);
     StrokeLine(dc, 0, S(40), S(kDesignW), S(40), t.frameBorder);
@@ -509,14 +556,14 @@ void PaintTitleBarAndTabs(HDC dc) {
     DrawLabel(dc, L"Scarlett Plus  •  0.1.4 • Derxan", title, t.titleText, g_fLabel,
               DT_LEFT | DT_VCENTER | DT_SINGLELINE);
 
-    // Botão Minimizar XP
+    // XP minimize button
     RECT btnMin = RectOf(ID_MIN);
     DrawXpButtonBg(dc, btnMin, S(4), g_hot == ID_MIN, t.accent);
     int cxMin = (btnMin.left + btnMin.right) / 2;
     int cyMin = (btnMin.top + btnMin.bottom) / 2 + S(3);
     StrokeLine(dc, cxMin - S(4), cyMin, cxMin + S(4), cyMin, t.text, S(2));
 
-    // Botão Fechar XP vermelho clássico
+    // Classic XP red close button
     RECT btnClose = RectOf(ID_CLOSE);
     FillGradRound(dc, btnClose, S(4),
                   g_hot == ID_CLOSE ? RGB(245, 118, 100) : t.closeRedTop,
@@ -527,11 +574,11 @@ void PaintTitleBarAndTabs(HDC dc) {
     StrokeLine(dc, cxC - S(4), cyC - S(4), cxC + S(4), cyC + S(4), RGB(255, 255, 255), S(2));
     StrokeLine(dc, cxC + S(4), cyC - S(4), cxC - S(4), cyC + S(4), RGB(255, 255, 255), S(2));
 
-    // Painel de conteúdo XP (estilo TabControl clássico)
+    // XP content panel (classic TabControl body)
     RECT bodyPanel{S(16), S(75), S(kDesignW - 16), S(kDesignH - 16)};
     DrawBevelPanel(dc, bodyPanel, S(4), false);
 
-    auto paintXpTab = [&](int id, const std::wstring& label, bool active) {
+    auto paintXpTab = [&](int id, const wchar_t* label, bool active) {
         RECT rc = RectOf(id);
         bool hot = ItemEnabled(id) && g_hot == id;
         if (active) {
@@ -540,7 +587,7 @@ void PaintTitleBarAndTabs(HDC dc) {
             StrokeRound(dc, activeRc, S(4), t.border);
             StrokeLine(dc, activeRc.left + S(2), activeRc.top + S(1),
                        activeRc.right - S(2), activeRc.top + S(1), t.accent, S(2));
-            // Conecta a aba ativa ao painel abaixo
+            // Connects the active tab seamlessly to the panel below
             StrokeLine(dc, activeRc.left + S(1), S(75), activeRc.right - S(1), S(75), t.surface, S(3));
         } else {
             FillGradRound(dc, rc, S(4), hot ? t.surface : t.surfaceGradBot, t.bg);
@@ -550,32 +597,32 @@ void PaintTitleBarAndTabs(HDC dc) {
                   active ? g_fBtn : g_fBody, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
     };
 
-    paintXpTab(ID_TAB_MAIN, L"Painel", g_view == 0);
-    paintXpTab(ID_TAB_MONITOR, L"Monitor", g_view == 1);
-    paintXpTab(ID_TAB_SETTINGS, L"Configurações", g_view == 2);
+    paintXpTab(ID_TAB_MAIN, L(i18n::STR_TAB_MAIN), g_view == 0);
+    paintXpTab(ID_TAB_MONITOR, L(i18n::STR_TAB_MONITOR), g_view == 1);
+    paintXpTab(ID_TAB_SETTINGS, L(i18n::STR_TAB_SETTINGS), g_view == 2);
 
-    // Pílula de status na área das abas
-    RECT pill{S(kDesignW - 170), S(49), S(kDesignW - 20), S(71)};
-    std::wstring label;
+    // Status pill in the tab bar area
+    RECT pill{S(kDesignW - 180), S(49), S(kDesignW - 20), S(71)};
     COLORREF color;
     if (g_busy) {
-        static const wchar_t* dots[] = {L"", L".", L"..", L"..."};
-        label = std::wstring(L"APLICANDO") + dots[g_dots];
+        static const wchar_t* const dots[] = {L"", L".", L"..", L"..."};
+        std::wstring label = std::wstring(L(i18n::STR_PILL_APPLYING)) + dots[g_dots];
         color = t.accent;
-    } else if (g_boostActive) {
-        label = L"MODO MÁXIMO";
-        color = t.orange;
+        FillRound(dc, pill, S(4), t.surface);
+        StrokeRound(dc, pill, S(4), color);
+        DrawLabel(dc, label, pill, color, g_fLabel, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
     } else {
-        label = L"PADRÃO";
-        color = t.green;
+        const wchar_t* label = g_boostActive ? L(i18n::STR_PILL_MAX_MODE)
+                                             : L(i18n::STR_PILL_STANDARD);
+        color = g_boostActive ? t.orange : t.green;
+        FillRound(dc, pill, S(4), t.surface);
+        StrokeRound(dc, pill, S(4), color);
+        DrawLabel(dc, label, pill, color, g_fLabel, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
     }
-    FillRound(dc, pill, S(4), t.surface);
-    StrokeRound(dc, pill, S(4), color);
-    DrawLabel(dc, label, pill, color, g_fLabel, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
 }
 
-void PaintCard(HDC dc, int id, COLORREF accent, const std::wstring& title,
-               const std::wstring& subtitle) {
+void PaintCard(HDC dc, int id, COLORREF accent, const wchar_t* title,
+               const wchar_t* subtitle) {
     const ThemePalette& t = T();
     RECT rc = RectOf(id);
     if (rc.right <= rc.left) return;
@@ -609,7 +656,7 @@ void PaintCard(HDC dc, int id, COLORREF accent, const std::wstring& title,
               DT_CENTER | DT_VCENTER | DT_SINGLELINE);
 }
 
-void PaintSmallButton(HDC dc, int id, const std::wstring& label, COLORREF accent) {
+void PaintSmallButton(HDC dc, int id, const wchar_t* label, COLORREF accent) {
     const ThemePalette& t = T();
     RECT rc = RectOf(id);
     if (rc.right <= rc.left) return;
@@ -638,7 +685,7 @@ void PaintLogPanel(HDC dc) {
     DrawBevelPanel(dc, rc, S(5), true);
 
     RECT head{rc.left + S(14), rc.top + S(10), rc.right - S(14), rc.top + S(30)};
-    DrawLabel(dc, L"REGISTRO DE ATIVIDADE", head, t.muted, g_fLabel,
+    DrawLabel(dc, L(i18n::STR_LOG_HEADER), head, t.muted, g_fLabel,
               DT_LEFT | DT_VCENTER | DT_SINGLELINE);
 
     StrokeLine(dc, rc.left + S(12), rc.top + S(34), rc.right - S(12), rc.top + S(34), t.border);
@@ -652,7 +699,7 @@ void PaintLogPanel(HDC dc) {
 
     if (g_log.empty()) {
         RECT emptyRc{x, y, x + maxWidth, y + lineHeight};
-        DrawLabel(dc, L"Nenhuma atividade ainda.", emptyRc, t.dim, g_fMono,
+        DrawLabel(dc, L(i18n::STR_LOG_EMPTY), emptyRc, t.dim, g_fMono,
                   DT_LEFT | DT_VCENTER | DT_SINGLELINE);
         return;
     }
@@ -678,32 +725,32 @@ void PaintLogPanel(HDC dc) {
 void PaintMainView(HDC dc) {
     const ThemePalette& t = T();
     RECT head{S(30), S(90), S(700), S(118)};
-    DrawLabel(dc, L"Controle de Desempenho", head, t.text, g_fH1,
+    DrawLabel(dc, L(i18n::STR_MAIN_TITLE), head, t.text, g_fH1,
               DT_LEFT | DT_VCENTER | DT_SINGLELINE);
 
     RECT sub{S(30), S(120), S(900), S(142)};
     std::wstring telText =
-        L"RAM livre: " + std::to_wstring(g_tel.availRamMb) + L" / " +
+        std::wstring(L(i18n::STR_TEL_FREE_RAM)) + std::to_wstring(g_tel.availRamMb) + L" / " +
         std::to_wstring(g_tel.totalRamMb) + L" MB (" +
-        std::to_wstring(g_tel.ramLoadPct) + L"% em uso)   •   CPU: " +
-        std::to_wstring(g_tel.cpuLoadPct) + L"%   •   Processos: " +
-        std::to_wstring(g_tel.processCount);
+        std::to_wstring(g_tel.ramLoadPct) + L(i18n::STR_TEL_IN_USE) + L")   •   " +
+        L(i18n::STR_TEL_CPU) + std::to_wstring(g_tel.cpuLoadPct) + L"%   •   " +
+        L(i18n::STR_TEL_PROCESSES) + std::to_wstring(g_tel.processCount);
     DrawLabel(dc, telText, sub, t.muted, g_fBody, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
 
-    PaintCard(dc, ID_BOOST, t.orange, L"MÁXIMO DESEMPENHO",
-              L"Fecha processos, pausa serviços e purga a RAM + Standby");
-    PaintCard(dc, ID_REVERT, t.accent, L"REVERTER DESEMPENHO",
-              L"Restaura energia, animações, serviços e o Explorer");
-    PaintCard(dc, ID_SCARLETT, t.green, L"INICIAR SCARLETT",
-              g_cfg.scarlettPath.empty() ? L"Nenhum script configurado"
-                                         : g_cfg.scarlettPath);
+    PaintCard(dc, ID_BOOST, t.orange, L(i18n::STR_CARD_BOOST_TITLE),
+              L(i18n::STR_CARD_BOOST_SUB));
+    PaintCard(dc, ID_REVERT, t.accent, L(i18n::STR_CARD_REVERT_TITLE),
+              L(i18n::STR_CARD_REVERT_SUB));
+    PaintCard(dc, ID_SCARLETT, t.green, L(i18n::STR_CARD_SCARLETT_TITLE),
+              g_cfg.scarlettPath.empty() ? L(i18n::STR_CARD_SCARLETT_NONE)
+                                         : g_cfg.scarlettPath.c_str());
 
-    PaintSmallButton(dc, ID_REOPEN, L"Reabrir aplicativos", t.accent);
+    PaintSmallButton(dc, ID_REOPEN, L(i18n::STR_BTN_REOPEN), t.accent);
     PaintLogPanel(dc);
 
     RECT foot{S(30), S(568), S(640), S(592)};
-    std::wstring footText = g_status + L"  •  v" + kAppVersion + L"  •  " +
-                            (g_elevated ? L"administrador" : L"sem administrador");
+    std::wstring footText = std::wstring(StatusText()) + L"  •  v" + kAppVersion + L"  •  " +
+                            L(g_elevated ? i18n::STR_ELEV_ADMIN : i18n::STR_ELEV_USER);
     DrawLabel(dc, footText, foot, t.dim, g_fSmall, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
 }
 
@@ -734,11 +781,11 @@ void PaintMetricCard(HDC dc, const RECT& rc, const std::wstring& title,
 void PaintMonitorView(HDC dc) {
     const ThemePalette& t = T();
     RECT head{S(30), S(88), S(600), S(114)};
-    DrawLabel(dc, L"Monitor de Desempenho & Processos", head, t.text, g_fCardTitle,
+    DrawLabel(dc, L(i18n::STR_MON_TITLE), head, t.text, g_fCardTitle,
               DT_LEFT | DT_VCENTER | DT_SINGLELINE);
 
     RECT sub{S(30), S(112), S(880), S(130)};
-    DrawLabel(dc, L"Leitura nativa PDH/DXGI em tempo real (sem consumo de GPU/VRAM).",
+    DrawLabel(dc, L(i18n::STR_MON_SUB),
               sub, t.muted, g_fSmall, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
 
     const int gap = S(10);
@@ -753,27 +800,30 @@ void PaintMonitorView(HDC dc) {
         return {l, tTop, l + cardW, tTop + cardH};
     };
 
-    PaintMetricCard(dc, cardRect(0, 0), L"CPU",
+    PaintMetricCard(dc, cardRect(0, 0), L(i18n::STR_MON_CPU),
                     std::to_wstring(g_mon.cpuPct) + L"%",
-                    L"Processos ativos: " + std::to_wstring(g_mon.totalProcessCount),
+                    std::wstring(L(i18n::STR_MON_ACTIVE_PROCS)) +
+                        std::to_wstring(g_mon.totalProcessCount),
                     g_mon.cpuPct, t.accent);
 
     std::wstring ramSub = FmtFixed1(static_cast<double>(g_mon.ramUsedMb) / 1024.0) + L" / " +
                           FmtFixed1(static_cast<double>(g_mon.ramTotalMb) / 1024.0) + L" GB";
-    PaintMetricCard(dc, cardRect(1, 0), L"MEMÓRIA RAM",
+    PaintMetricCard(dc, cardRect(1, 0), L(i18n::STR_MON_RAM),
                     std::to_wstring(g_mon.ramPct) + L"%",
                     ramSub, g_mon.ramPct, t.green);
 
-    std::wstring diskSub = L"L: " + FmtFixed1(g_mon.diskReadMBs) +
-                           L" MB/s   •   G: " + FmtFixed1(g_mon.diskWriteMBs) + L" MB/s";
-    PaintMetricCard(dc, cardRect(2, 0), L"DISCO (_Total)",
+    std::wstring diskSub = std::wstring(L(i18n::STR_MON_DISK_READ_PREFIX)) +
+                           FmtFixed1(g_mon.diskReadMBs) + L" MB/s   •   " +
+                           L(i18n::STR_MON_DISK_WRITE_PREFIX) +
+                           FmtFixed1(g_mon.diskWriteMBs) + L" MB/s";
+    PaintMetricCard(dc, cardRect(2, 0), L(i18n::STR_MON_DISK),
                     std::to_wstring(g_mon.diskPct) + L"%",
                     diskSub, g_mon.diskPct, t.orange);
 
     double mbpsDown = (g_mon.netDownKBs * 8.0) / 1024.0;
     std::wstring netSub = L"↓ " + FmtNetSpeed(g_mon.netDownKBs) +
                           L"   •   ↑ " + FmtNetSpeed(g_mon.netUpKBs);
-    PaintMetricCard(dc, cardRect(0, 1), L"REDE / INTERNET",
+    PaintMetricCard(dc, cardRect(0, 1), L(i18n::STR_MON_NETWORK),
                     FmtFixed1(mbpsDown) + L" Mbps",
                     netSub, -1, t.cyan);
 
@@ -786,7 +836,7 @@ void PaintMonitorView(HDC dc) {
                         g0Sub, g0.usagePct, t.purple);
     } else {
         PaintMetricCard(dc, cardRect(1, 1), L"GPU 0", L"—",
-                        L"Nenhum adaptador detectado", -1, t.dim);
+                        L(i18n::STR_MON_NO_GPU0), -1, t.dim);
     }
 
     if (g_mon.gpus.size() >= 2) {
@@ -798,24 +848,26 @@ void PaintMonitorView(HDC dc) {
                         g1Sub, g1.usagePct, t.purple);
     } else {
         PaintMetricCard(dc, cardRect(2, 1), L"GPU 1", L"—",
-                        L"Sem segunda GPU dedicada", -1, t.dim);
+                        L(i18n::STR_MON_NO_GPU1), -1, t.dim);
     }
 
     RECT listTitle{S(30), S(328), S(620), S(352)};
-    DrawLabel(dc,
-              L"PROCESSOS ABERTOS (" + std::to_wstring(g_mon.totalProcessCount) +
-                  L")  •  Clique no grupo para expandir",
-              listTitle, t.muted, g_fLabel, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+    std::wstring listTitleText =
+        std::wstring(L(i18n::STR_MON_OPEN_PROCS)) + L" (" +
+        std::to_wstring(g_mon.totalProcessCount) + L")  •  " +
+        L(i18n::STR_MON_CLICK_EXPAND);
+    DrawLabel(dc, listTitleText, listTitle, t.muted, g_fLabel,
+              DT_LEFT | DT_VCENTER | DT_SINGLELINE);
 
-    PaintSmallButton(dc, ID_MON_REFRESH, L"Atualizar", t.accent);
+    PaintSmallButton(dc, ID_MON_REFRESH, L(i18n::STR_MON_REFRESH), t.accent);
 
     RECT box{S(30), S(360), S(kDesignW - 30), S(590)};
     DrawBevelPanel(dc, box, S(5), true);
 
     RECT hdr{box.left + S(12), box.top + S(6), box.right - S(12), box.top + S(26)};
-    DrawLabel(dc, L"PROCESSO / INSTÂNCIAS", hdr, t.dim, g_fLabel,
+    DrawLabel(dc, L(i18n::STR_MON_COL_PROC), hdr, t.dim, g_fLabel,
               DT_LEFT | DT_VCENTER | DT_SINGLELINE);
-    DrawLabel(dc, L"MEMÓRIA (RAM)", hdr, t.dim, g_fLabel,
+    DrawLabel(dc, L(i18n::STR_MON_COL_RAM), hdr, t.dim, g_fLabel,
               DT_RIGHT | DT_VCENTER | DT_SINGLELINE);
     StrokeLine(dc, box.left + S(10), box.top + S(28), box.right - S(10), box.top + S(28), t.border);
 
@@ -874,7 +926,8 @@ void PaintMonitorView(HDC dc) {
                 RECT subRc{box.left + S(30), y, box.right - S(12), y + rowH};
                 if (subRc.bottom > listTop && subRc.top < listBottom) {
                     std::wstring detail = L"PID " + std::to_wstring(inst.pid) +
-                                          L"   •   Sessão " + std::to_wstring(inst.sessionId);
+                                          L"   •   " + L(i18n::STR_MON_SESSION) + L" " +
+                                          std::to_wstring(inst.sessionId);
                     RECT dRc{subRc.left + S(8), subRc.top, subRc.right - S(120), subRc.bottom};
                     DrawLabel(dc, detail, dRc, t.muted, g_fMono,
                               DT_LEFT | DT_VCENTER | DT_SINGLELINE);
@@ -892,7 +945,7 @@ void PaintMonitorView(HDC dc) {
     DeleteObject(clip);
 }
 
-void PaintCheck(HDC dc, int id, const std::wstring& label, bool checked) {
+void PaintCheck(HDC dc, int id, const wchar_t* label, bool checked) {
     const ThemePalette& t = T();
     RECT rc = RectOf(id);
     if (rc.right <= rc.left) return;
@@ -925,39 +978,94 @@ void PaintCheck(HDC dc, int id, const std::wstring& label, bool checked) {
               DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
 }
 
+void PaintLangOption(HDC dc, int id, const wchar_t* label, bool selected) {
+    const ThemePalette& t = T();
+    RECT rc = RectOf(id);
+    if (rc.right <= rc.left) return;
+
+    bool hot = g_hot == id;
+    if (selected) {
+        FillGradRound(dc, rc, S(4), t.surfaceHi, t.surface);
+        StrokeRound(dc, rc, S(4), t.accent);
+    } else {
+        DrawXpButtonBg(dc, rc, S(4), hot, t.accent);
+    }
+
+    // Crisp radio indicator
+    const int d = S(14);
+    const float rx = static_cast<float>(rc.left + S(10));
+    const float ry = static_cast<float>(rc.top + ((rc.bottom - rc.top) - d) / 2);
+    {
+        Gdiplus::Graphics g(dc);
+        g.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
+        Gdiplus::SolidBrush bgBrush(ToGp(t.sunken));
+        g.FillEllipse(&bgBrush, rx, ry, static_cast<float>(d), static_cast<float>(d));
+        Gdiplus::Pen ringPen(ToGp(selected ? t.accent : t.border), 1.5f);
+        g.DrawEllipse(&ringPen, rx, ry, static_cast<float>(d), static_cast<float>(d));
+        if (selected) {
+            const float pad = static_cast<float>(S(3));
+            const float inner = static_cast<float>(d) - pad * 2.0f;
+            Gdiplus::SolidBrush dotBrush(ToGp(t.accent));
+            g.FillEllipse(&dotBrush, rx + pad, ry + pad, inner, inner);
+        }
+    }
+
+    RECT textRc{rc.left + S(32), rc.top, rc.right - S(8), rc.bottom};
+    DrawLabel(dc, label, textRc, selected ? t.text : t.muted,
+              selected ? g_fBtn : g_fBody,
+              DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+}
+
 void PaintSettingsView(HDC dc) {
     const ThemePalette& t = T();
     RECT head{S(30), S(90), S(700), S(118)};
-    DrawLabel(dc, L"Configurações", head, t.text, g_fH1,
+    DrawLabel(dc, L(i18n::STR_SET_TITLE), head, t.text, g_fH1,
               DT_LEFT | DT_VCENTER | DT_SINGLELINE);
 
-    RECT sub{S(30), S(118), S(700), S(140)};
-    DrawLabel(dc, L"Localização do script Scarlett e comportamento do modo de máximo desempenho.",
+    RECT sub{S(30), S(118), S(860), S(140)};
+    DrawLabel(dc, L(i18n::STR_SET_SUB),
               sub, t.muted, g_fBody, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
 
     RECT label{S(30), S(152), S(700), S(172)};
-    DrawLabel(dc, L"CAMINHO DO SCRIPT SCARLETT", label, t.muted, g_fLabel,
+    DrawLabel(dc, L(i18n::STR_SET_PATH_LABEL), label, t.muted, g_fLabel,
               DT_LEFT | DT_VCENTER | DT_SINGLELINE);
 
     RECT field{S(30), S(178), S(708), S(212)};
     DrawBevelPanel(dc, field, S(4), true);
 
-    PaintSmallButton(dc, ID_BROWSE, L"Procurar...", t.accent);
+    PaintSmallButton(dc, ID_BROWSE, L(i18n::STR_SET_BROWSE), t.accent);
 
-    PaintCheck(dc, ID_CHK_EXPLORER, L"Fechar o Explorer (barra de tarefas)", g_edit.closeExplorer);
-    PaintCheck(dc, ID_CHK_POWER, L"Aplicar plano de energia máximo", g_edit.powerPlan);
-    PaintCheck(dc, ID_CHK_SERVICES, L"Pausar serviços que consomem recursos", g_edit.stopServices);
-    PaintCheck(dc, ID_CHK_TRIM, L"Liberar Working Set e Standby List (NT)", g_edit.trimMemory);
-    PaintCheck(dc, ID_CHK_ANIM, L"Desativar animações de janela do Windows", g_edit.disableAnimations);
-    PaintCheck(dc, ID_CHK_AUTOBOOST, L"Ativar Máximo Desempenho ao iniciar o Scarlett", g_edit.autoBoost);
-    PaintCheck(dc, ID_CHK_REOPEN, L"Reabrir aplicativos de usuário ao reverter", g_edit.reopenApps);
-    PaintCheck(dc, ID_CHK_HIGHPRIO, L"Iniciar Scarlett em Alta Prioridade (sem throttling)", g_edit.highPriorityScarlett);
+    PaintCheck(dc, ID_CHK_EXPLORER, L(i18n::STR_SET_CHK_EXPLORER), g_edit.closeExplorer);
+    PaintCheck(dc, ID_CHK_POWER, L(i18n::STR_SET_CHK_POWER), g_edit.powerPlan);
+    PaintCheck(dc, ID_CHK_SERVICES, L(i18n::STR_SET_CHK_SERVICES), g_edit.stopServices);
+    PaintCheck(dc, ID_CHK_TRIM, L(i18n::STR_SET_CHK_TRIM), g_edit.trimMemory);
+    PaintCheck(dc, ID_CHK_ANIM, L(i18n::STR_SET_CHK_ANIM), g_edit.disableAnimations);
+    PaintCheck(dc, ID_CHK_AUTOBOOST, L(i18n::STR_SET_CHK_AUTOBOOST), g_edit.autoBoost);
+    PaintCheck(dc, ID_CHK_REOPEN, L(i18n::STR_SET_CHK_REOPEN), g_edit.reopenApps);
+    PaintCheck(dc, ID_CHK_HIGHPRIO, L(i18n::STR_SET_CHK_HIGHPRIO), g_edit.highPriorityScarlett);
 
-    PaintSmallButton(dc, ID_SAVE, L"Salvar", t.accent);
-    PaintSmallButton(dc, ID_CANCEL, L"Cancelar", t.muted);
+    // Language selector panel on the right
+    RECT langBox{S(640), S(232), S(908), S(426)};
+    DrawBevelPanel(dc, langBox, S(5), true);
+
+    RECT langLbl{S(654), S(242), S(894), S(264)};
+    DrawLabel(dc, L(i18n::STR_SET_LANG_LABEL), langLbl, t.muted, g_fLabel,
+              DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+
+    PaintLangOption(dc, ID_LANG_EN, i18n::kLangNativeNames[0], g_edit.language == Language::En);
+    PaintLangOption(dc, ID_LANG_ES, i18n::kLangNativeNames[1], g_edit.language == Language::Es);
+    PaintLangOption(dc, ID_LANG_PT_BR, i18n::kLangNativeNames[2], g_edit.language == Language::PtBr);
+    PaintLangOption(dc, ID_LANG_FR, i18n::kLangNativeNames[3], g_edit.language == Language::Fr);
+
+    RECT langNote{S(640), S(434), S(908), S(454)};
+    DrawLabel(dc, L(i18n::STR_SET_LANG_NOTE), langNote, t.dim, g_fSmall,
+              DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+
+    PaintSmallButton(dc, ID_SAVE, L(i18n::STR_SET_SAVE), t.accent);
+    PaintSmallButton(dc, ID_CANCEL, L(i18n::STR_SET_CANCEL), t.muted);
 
     RECT foot{S(30), S(568), S(900), S(592)};
-    DrawLabel(dc, L"Processos extras protegidos: adicione em scarlett-booster.ini ([protegidos] whitelist=...).",
+    DrawLabel(dc, L(i18n::STR_SET_WHITELIST_HINT),
               foot, t.dim, g_fSmall, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
 }
 
@@ -967,7 +1075,7 @@ void PaintWindow(HDC dc, const RECT& client) {
     FillRect(dc, &client, background);
     DeleteObject(background);
 
-    // Moldura clássica da janela XP
+    // Classic XP window border frame
     StrokeRound(dc, client, 0, t.frameBorder, S(2));
 
     PaintTitleBarAndTabs(dc);
@@ -983,7 +1091,7 @@ void PaintWindow(HDC dc, const RECT& client) {
 void StartJob(int type) {
     if (g_busy) return;
     g_busy = true;
-    g_status = L"EXECUTANDO";
+    g_status = STATUS_RUNNING;
     SetTimer(g_hwnd, TIMER_ANIM, 400, nullptr);
 
     auto* job = new JobParam{g_hwnd, type};
@@ -993,8 +1101,8 @@ void StartJob(int type) {
     } else {
         delete job;
         g_busy = false;
-        g_status = L"ERRO";
-        AddLog(L"Não foi possível iniciar a tarefa.");
+        g_status = STATUS_ERROR;
+        AddLog(L(i18n::STR_LOG_JOB_ERR));
     }
     InvalidateRect(g_hwnd, nullptr, FALSE);
 }
@@ -1010,13 +1118,23 @@ void BrowseScript() {
         file[count] = L'\0';
     }
 
+    std::wstring filter;
+    filter += L(i18n::STR_FILTER_SCRIPTS);
+    filter.push_back(L'\0');
+    filter += L"*.cmd;*.bat;*.exe";
+    filter.push_back(L'\0');
+    filter += L(i18n::STR_FILTER_ALL_FILES);
+    filter.push_back(L'\0');
+    filter += L"*.*";
+    filter.push_back(L'\0');
+    filter.push_back(L'\0');
+
     OPENFILENAMEW ofn{};
     ofn.lStructSize = sizeof(ofn);
     ofn.hwndOwner = g_hwnd;
     ofn.lpstrFile = file;
     ofn.nMaxFile = static_cast<DWORD>(sizeof(file) / sizeof(file[0]));
-    ofn.lpstrFilter =
-        L"Scripts (*.cmd;*.bat;*.exe)\0*.cmd;*.bat;*.exe\0Todos os arquivos (*.*)\0*.*\0\0";
+    ofn.lpstrFilter = filter.c_str();
     ofn.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR;
 
     if (GetOpenFileNameW(&ofn)) {
@@ -1051,11 +1169,7 @@ void OnButton(int id) {
         g_mon = SampleMonitor(true);
         break;
     case ID_BOOST:
-        if (MessageBoxW(g_hwnd,
-                        L"O modo de máximo desempenho vai FECHAR todos os programas abertos, "
-                        L"inclusive o Explorer (se marcado), e pausar serviços não essenciais.\n\n"
-                        L"Salve seu trabalho antes de continuar. É possível reverter depois.\n\n"
-                        L"Continuar?",
+        if (MessageBoxW(g_hwnd, L(i18n::STR_DLG_BOOST_CONFIRM),
                         kAppName, MB_OKCANCEL | MB_ICONWARNING | MB_DEFBUTTON2) != IDOK) {
             return;
         }
@@ -1082,8 +1196,8 @@ void OnButton(int id) {
         g_edit.scarlettPath = TrimStr(buffer);
         g_cfg = g_edit;
         SaveConfig();
-        AddLog(L"Configurações salvas.");
         g_view = 0;
+        AddLog(i18n::Tr(i18n::STR_LOG_SAVED));
         break;
     }
     case ID_CANCEL:
@@ -1113,6 +1227,18 @@ void OnButton(int id) {
         break;
     case ID_CHK_HIGHPRIO:
         g_edit.highPriorityScarlett = !g_edit.highPriorityScarlett;
+        break;
+    case ID_LANG_EN:
+        g_edit.language = Language::En;
+        break;
+    case ID_LANG_ES:
+        g_edit.language = Language::Es;
+        break;
+    case ID_LANG_PT_BR:
+        g_edit.language = Language::PtBr;
+        break;
+    case ID_LANG_FR:
+        g_edit.language = Language::Fr;
         break;
     default:
         return;
@@ -1157,9 +1283,10 @@ LRESULT CALLBACK MainWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         LayoutUi();
         SetTimer(hwnd, TIMER_TELEMETRY, 1500, nullptr);
 
-        AddLog(L"Scarlett Plus v" + std::wstring(kAppVersion) + L" iniciado.");
+        AddLog(std::wstring(L"Scarlett Plus v") + kAppVersion +
+               i18n::Tr(i18n::STR_LOG_STARTED_SUFFIX));
         if (!g_elevated) {
-            AddLog(L"Sem privilégios de administrador: algumas ações falharão.");
+            AddLog(i18n::Tr(i18n::STR_LOG_NO_ADMIN));
         }
         return 0;
     }
@@ -1295,7 +1422,7 @@ LRESULT CALLBACK MainWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
 
     case WM_JOB_DONE:
         g_busy = false;
-        g_status = (lp == 0) ? L"ATENÇÃO" : L"PRONTO";
+        g_status = (lp == 0) ? STATUS_WARNING : STATUS_READY;
         g_dots = 0;
         KillTimer(hwnd, TIMER_ANIM);
         RefreshSnapshotFlags();
@@ -1339,7 +1466,7 @@ LRESULT CALLBACK MainWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
 
     case WM_CLOSE:
         if (g_busy) {
-            MessageBoxW(hwnd, L"Aguarde a operação atual terminar.", kAppName,
+            MessageBoxW(hwnd, L(i18n::STR_DLG_WAIT_OP), kAppName,
                         MB_OK | MB_ICONINFORMATION);
             return 0;
         }

@@ -27,14 +27,21 @@
 
 inline constexpr const wchar_t* kAppName = L"Scarlett Plus";
 inline constexpr const wchar_t* kAppVersion = L"0.1.4";
-inline constexpr const wchar_t* kDefaultScarlettPath = L"Altere para o arquivo que queira que seja executado";
+inline constexpr const wchar_t* kDefaultScarlettPath = L"Change to the file you want to execute";
 
 inline constexpr const wchar_t* kPlanUltimate = L"{e9a42b02-d5df-448d-aa00-03f14749eb61}";
 inline constexpr const wchar_t* kPlanHigh = L"{8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c}";
 
-// Mensagens internas (thread de trabalho -> interface).
+// Internal window messages (worker thread -> UI).
 inline constexpr UINT WM_JOB_LINE = WM_APP + 1;
 inline constexpr UINT WM_JOB_DONE = WM_APP + 2;
+
+enum class Language : uint8_t {
+    En = 0,
+    Es = 1,
+    PtBr = 2,
+    Fr = 3
+};
 
 struct Config {
     std::wstring scarlettPath = kDefaultScarlettPath;
@@ -47,7 +54,8 @@ struct Config {
     bool reopenApps = false;
     bool highPriorityScarlett = true;
     bool darkTheme = false;
-    std::vector<std::wstring> whitelist;  // Nomes de .exe protegidos pelo usuário
+    Language language = Language::En;
+    std::vector<std::wstring> whitelist;  // User-protected .exe names
 };
 
 struct BoostState {
@@ -69,7 +77,7 @@ struct SystemTelemetry {
 };
 
 // ---------------------------------------------------------------------
-// Utilidades de texto, caminho e INI UTF-16 LE
+// Text, path, and UTF-16 LE INI utilities
 // ---------------------------------------------------------------------
 
 inline std::wstring ToLowerAscii(std::wstring s) {
@@ -145,7 +153,7 @@ inline void AppendUnique(std::vector<std::wstring>& dst, const std::wstring& ite
     }
 }
 
-// Garante que o arquivo INI exista com BOM UTF-16 LE para preservar acentos/Unicode.
+// Ensures the INI file exists with a UTF-16 LE BOM to preserve Unicode/accents.
 inline void EnsureUnicodeIni(const std::wstring& file) {
     if (FileExists(file)) return;
     HANDLE h = CreateFileW(file.c_str(), GENERIC_WRITE, FILE_SHARE_READ, nullptr,
@@ -158,7 +166,7 @@ inline void EnsureUnicodeIni(const std::wstring& file) {
     }
 }
 
-// Leitura sem truncamento em 4096 caracteres.
+// Reads INI values without 4096-character truncation.
 inline std::wstring IniGet(const wchar_t* section, const wchar_t* key,
                            const wchar_t* fallback, const std::wstring& file) {
     std::vector<wchar_t> buffer(32768, L'\0');
@@ -173,7 +181,7 @@ inline void IniSet(const wchar_t* section, const wchar_t* key,
     WritePrivateProfileStringW(section, key, value.c_str(), file.c_str());
 }
 
-// Estado global compartilhado (definido em main.cpp)
+// Shared global state (defined in main.cpp).
 extern Config g_cfg;
 extern Config g_edit;
 extern BoostState g_state;
